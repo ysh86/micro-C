@@ -9,6 +9,9 @@
 
 #CFLAGS = -O
 CFLAGS = -O -DMC6809
+CFLAGS += -Wno-builtin-declaration-mismatch
+CFLAGS += -Wno-implicit-function-declaration
+CFLAGS += -Wno-implicit-int -Wno-format-security
 
 #AS68 = as68
 AS68 = as09

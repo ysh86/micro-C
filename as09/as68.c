@@ -47,6 +47,25 @@ char	title[] = "MC6800/6801/6803 cross assembler version 01.00\n";
 
 FILE *popfile();
 
+void deflabel();
+void operation();
+void index(int frame, int reg);
+void operand(int grp, int mode);
+void error(char *s);
+void lbranch();
+void fcc();
+void endop();
+void library();
+void printdecimal(int n, char *p);
+void clearaddress();
+void printaddress(int a);
+void printword(int w,int c);
+void printbyte(int b,int c);
+void terminate();
+void printlog();
+void put2hex(int b);
+void printnode(LBLTABLE *lp);
+
 main(argc,argv)
 int argc;
 char **argv;
@@ -197,7 +216,7 @@ initialize()
 	}
 }
 
-char *getline()
+char *getln()
 {	lineptr = linebuf + LINEHEAD;
 	return fgets(lineptr,MAXCHAR-LINEHEAD,srcf);
 }
@@ -206,7 +225,7 @@ assemble()
 {
 	initpass();
 	while ( !endfile ) {
-		if ( getline() == NULL ) {
+		if ( getln() == NULL ) {
 			fclose(srcf);
 			if ( (srcf = popfile()) == NULL ) break;
 			continue;
@@ -271,7 +290,7 @@ DEBUG(fprintf(stderr,"alloc %d nodes\n",MAXLABEL))
 	return (p + i++);
 }
 
-deflabel()
+void deflabel()
 {char temp[LBLSIZE + 1];
  register LBLTABLE *lp;
  register i;
@@ -316,7 +335,7 @@ deflabel()
 	return;
 }
 
-operation()
+void operation()
 {char temp[MNEMOSIZE + 1];
  register char *p, *pp;
  register OPTABLE *q;
@@ -350,7 +369,7 @@ skipspace()
 }
 
 #ifdef	MC6809
-operand(grp,mode)
+void operand(grp,mode)
 int grp,mode;
 {int val,reg;
 	skipspace();
@@ -459,7 +478,7 @@ int grp,mode;
 	if ( indirect && !checkchar(']') ) error("missing ']'");
 }
 
-index(frame,reg)
+void index(frame,reg)
 int frame,reg;
 {int xr;
 	switch ( reg )
@@ -472,7 +491,7 @@ int frame,reg;
 	postbyte(frame | xr | (indirect ? 0x10 : 0));
 }
 #else
-operand(grp,mode)
+void operand(grp,mode)
 int grp,mode;
 {int val;
 	skipspace();
@@ -593,7 +612,7 @@ DEBUG(fprintf(stderr,"*lineptr : %c\n",*lineptr))
 	}
 }
 
-error(s)
+void error(s)
 char *s;
 {	errors++;
 	if ( pass != 2 ) return;
@@ -630,7 +649,7 @@ branch()
 	putbyte(val);
 }
 
-lbranch()
+void lbranch()
 {int val;
  OPTABLE shortop;
 	skipspace();
@@ -799,7 +818,7 @@ fdb()
 	do put1word(expression()); while ( checkchar(',') );
 }
 
-fcc()
+void fcc()
 {char c;
 	skipspace();
 	if ( isalnum(c = *lineptr++) ) error("illegal delimter");
@@ -817,7 +836,7 @@ nam()
 {
 }
 
-endop()
+void endop()
 {	
 	clearaddress();
 	fclose(srcf);
@@ -830,7 +849,7 @@ endop()
 	}
 }
 
-library()
+void library()
 {char fname[FNAMESZ];
  int i;
  FILE *fp;
@@ -986,7 +1005,7 @@ int p;
 {	linebuf[p] = c;
 }
 
-printdecimal(n,p)
+void printdecimal(n,p)
 int n;
 char *p;
 {register char *q;
@@ -998,26 +1017,26 @@ char *p;
 	} while ( n && p <= q );
 }
 
-clearaddress()
+void clearaddress()
 {register i;
 	if ( pass != 2 ) return;
 	for ( i = 5; i < 9; i++) linebuf[i] = ' ';
 }
 
-printaddress(a)
+void printaddress(a)
 int a;
 {	if ( pass != 2 ) return;
 	printword(a,5);
 }
 
-printword(w,c)
+void printword(w,c)
 int w,c;
 {	if ( pass != 2 ) return;
 	printbyte((w >> 8),c);
 	printbyte(w,c+2);
 }
 
-printbyte(b,c)
+void printbyte(b,c)
 int b,c;
 {	if ( pass != 2 ) return;
 	linebuf[c] = hexdigit(b >> 4);
@@ -1034,7 +1053,7 @@ flushline()
 	putline();
 	for ( p = linebuf; p < linebuf + LINEHEAD; p++ ) *p = ' ';
 	*p++ = '\n';
-	*p = NULL;
+	*p = '\0';
 	printaddress(lc);
 	pos = 10;
 }
@@ -1044,14 +1063,14 @@ putline()
 		fputs(linebuf,lstf);
 }
 
-terminate()
+void terminate()
 {	if ( pass != 2 ) return;
 	if ( object ) termobj();
 	if ( symbol ) dumpsymbol();
 	printlog();
 }
 
-printlog()
+void printlog()
 {	if ( pass != 2 ) return;
 	if ( list ) {
 		fprintf(lstf,"\n     Total Errors %d\n",errors);
@@ -1092,7 +1111,7 @@ termobj()
 	putc('\n',objf);
 }
 
-put2hex(b)
+void put2hex(b)
 int b;
 {	if ( !object ) return;
 	putc(hexdigit(b >> 4),objf);
@@ -1115,7 +1134,7 @@ dumpsymbol()
 	if ( lrf % 3 ) fprintf(lstf,"\n");
 }
 
-printnode(lp)
+void printnode(lp)
 LBLTABLE *lp;
 {	if ( lp == NULL ) return;
 	printnode(lp->right);
