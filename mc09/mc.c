@@ -250,7 +250,7 @@ char *ccout;
 		}
 	fclose(stdout);
 	if (!chk)
-		if ( (obuf = fopen(ccout,"w")) == NULL ) error(FILERR);
+		if ( (obuf = fopen(ccout,"w")) == NULL ) error(FILERR); else stdout = obuf;
 	init();
 	while(1)
 	{	for (nptr = &ntable[GSYMS],i=LSYMS; i--;)
