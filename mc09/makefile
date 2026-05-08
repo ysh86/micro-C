@@ -1,3 +1,10 @@
+CFLAGS += -Wno-builtin-declaration-mismatch
+CFLAGS += -Wno-implicit-function-declaration
+CFLAGS += -Wno-implicit-int
+
+MC=./mc
+AS09=../as09/as09
+
 MCLIBS=alloc.txt c.txt fileio.txt fileio2.txt mclib.c scanf.txt\
 	stdio.txt stdio2.txt string.txt
 
@@ -8,13 +15,13 @@ DESTDIR=/usr/local/bin
 all:	mc2.o
 
 mc: mc.c
-	cc mc.c -o mc
+	$(CC) $(CFLAGS) $< -o $@
 
 c.out:	mc mc2.c mclib.c
-	mc mc2.c
+	$(MC) mc2.c
 
 mc2.o:	c.out
-	as09 c.txt -o mc2.o -v -O
+	$(AS09) c.txt -o mc2.o -v -O
 
 lint: mc.c
 	lint mc.c >lint

@@ -155,8 +155,19 @@
 
 int sym,ch,chsave,type,mode,gfree,lfree,mflag,lineno,glineno;
 int labelno,gpc,lvar,disp;
-int symval,args,heap[HEAPSIZE];
+int symval,args;
+long heap[HEAPSIZE];
 int blabel,clabel,dlabel,cslabel,ilabel,control,ac,ac2,lsrc,chk,asmf;
+
+long car(int e);
+long cadr(int e);
+long caddr(int e);
+long cadddr(int e);
+int list2(long e1, long e2);
+int list3(long e1, long e2, long e3);
+int list4(long e1, long e2, long e3, long e4);
+int getfree(int n);
+int rplacad(int e, long n);
 
 unsigned hash;
 
@@ -167,11 +178,49 @@ FILE *obuf;
 
 typedef struct nametable {
 	char nm[9];
-	int sc,ty,dsp; } NMTBL;
+	int sc,ty; long dsp; } NMTBL;
 
 NMTBL ntable[GSYMS+LSYMS],*nptr,*gnptr,*decl0(),*decl1(),*lsearch(),*gsearch();
 
 struct {int fd,ln;/*char fcb[320]*/FILE *fcb;} *filep,filestack[FILES];
+
+void error(int n);
+void errmsg();
+void adecl();
+void doreturn();
+void return2();
+void indirect(int e1);
+void machinop(int e1);
+void rindirect(int e1);
+void assign(int e1);
+void assop(int e1);
+void oprt(int op, int e1);
+void oprt1(int op, char *index, int n);
+void dualop(int op, char *index, int n);
+void oprtc(int op, int n);
+void tosop(int op);
+void ldd(int e);
+void std(int e);
+void ldx(int e);
+void stx(int e);
+void index(char *op, int e);
+void indir(char *op, int e);
+
+void statement();
+void bexpr(int e1, char cond, int l1);
+void gexpr(int e1);
+
+void def(NMTBL *n);
+void decl();
+int sdecl(int s);
+void fdecl(NMTBL *n);
+void fcheck(NMTBL *n);
+void leaxy(int n);
+void leaxu(int n);
+void leaxpcr(NMTBL *n);
+NMTBL *gsearch();
+NMTBL *lsearch();
+void copy(char *p);
 
 main(argc,argv)
 int argc;
@@ -213,7 +262,7 @@ char *ccout;
 		decl();
 	}
 }
-error(n)
+void error(n)
 int n;
 {	if(n == EOFERR)
 		if(filep!=filestack)
@@ -261,7 +310,7 @@ int n;
 	errmsg();
 	exit(1);
 }
-errmsg()
+void errmsg()
 {char *p,*lim;
 	if(lineno==0) return;
 	fprintf(stderr,"%s",linebuf);
@@ -316,7 +365,7 @@ int i;
 	lfree=HEAPSIZE;
 	filep=filestack;
 	newfile();
-	getline();
+	getln();
 	getch();
 }
 newfile()
@@ -336,7 +385,7 @@ char *t;
 	nptr->dsp = d;
 }
 
-decl()
+void decl()
 {NMTBL *n;
 int t;
 	if(sym==STATIC)
@@ -415,7 +464,7 @@ typespec()
 	}
 	return t;
 }
-struct nametable *decl0()
+NMTBL *decl0()
 {NMTBL *n;
 	if(sym==MUL)
 	{	getsym();
@@ -465,7 +514,7 @@ int i,t;
 		}
 		else return n;
 }
-adecl()
+void adecl()
 {	if(mode!=GDECL) error(DCERR);
 	mode=ADECL;
 	args= 2;
@@ -505,7 +554,7 @@ int t;
 	else error(DCERR);
 	/*NOTREACHED*/
 }
-def(n)
+void def(n)
 NMTBL *n;
 {int sz,nsc,ndsp,slfree,l,t,e;
 	if(car(type)==FUNCTION)
@@ -593,7 +642,7 @@ NMTBL *n;
 	n->sc = nsc;
 	n->dsp = ndsp;
 }
-sdecl(s)
+int sdecl(s)
 int s;
 {int smode,sdisp,type;
 NMTBL *nptr0;
@@ -630,7 +679,7 @@ NMTBL *nptr0;
 	mode=smode;
 	return type;
 }
-fdecl(n)
+void fdecl(n)
 NMTBL *n;
 {	args=0;
 	fcheck(n);
@@ -651,7 +700,7 @@ NMTBL *n;
 	while(sym!=RC) statement();
 	if (control) return2();
 }
-fcheck(n)
+void fcheck(n)
 NMTBL *n;
 {	if(mode!=GDECL||car(type)!=FUNCTION) error(DCERR);
 	if(n->sc==FUNCTION) compatible(n->ty,cadr(type));
@@ -679,7 +728,7 @@ int t;
 {	return(t==INT||t==CHAR||t==UNSIGNED);
 }
 
-statement()
+void statement()
 {int slfree;
 	switch(sym)
 	{case IF:
@@ -907,7 +956,7 @@ dodefault()
 	if (!cslabel) jmp(cslabel = fwdlabel());
 	dlabel = backdef();
 }
-doreturn()
+void doreturn()
 {int slfree;
 	if(getsym()==SM)
 	{	getsym();
@@ -930,7 +979,7 @@ doreturn()
 		return;
 	}
 }
-return2()
+void return2()
 {	control=0;
 	switch(lvar)
 	{case 0:
@@ -982,16 +1031,16 @@ dolabel()
 	checksym(COLON);
 }
 
-expr()
+int expr()
 {	return(rvalue(expr0()));
 }
-expr0()
+int expr0()
 {int e;
 	e=expr1();
 	while(sym==COMMA) {getsym();e=list3(COMMA,e,rvalue(expr1()));}
 	return e;
 }
-expr1()
+int expr1()
 {int e1,e2,t,op;
 	e1=expr2();
 	switch (sym)
@@ -1269,7 +1318,7 @@ expr14()
 			getsym();
 			break;
 		case FUNCTION:
-			e1=list2(FNAME,(int)nptr);
+			e1=list2(FNAME,(long)nptr);
 			type=list2(FUNCTION,nptr->ty);
 			getsym();
 			break;
@@ -1278,14 +1327,14 @@ expr14()
 			{	nptr->sc = FUNCTION;
 				nptr->ty= INT;
 				type= list2(FUNCTION,INT);
-				e1=expr15(list2(FNAME,(int)nptr));
+				e1=expr15(list2(FNAME,(long)nptr));
 				break;
 			}
 		default:error(UDERR);
 		}
 		break;
 	case STRING:
-		e1=list3(STRING,(int)sptr,symval);
+		e1=list3(STRING,(long)sptr,symval);
 		type=list3(ARRAY,CHAR,symval);
 		getsym();
 		break;
@@ -1329,7 +1378,7 @@ int e1;
 	if(car(e1)==FNAME) type=list2(POINTER,type);
 	return e1;
 }
-rvalue(e)
+int rvalue(e)
 int e;
 {	if(type==CHAR)
 	{	type= INT;
@@ -1557,7 +1606,7 @@ ndecl1()
 		else return type;
 }
 
-bexpr(e1,cond,l1)
+void bexpr(e1,cond,l1)
 int e1,l1;
 char cond;
 {int e2,l2;
@@ -1660,9 +1709,9 @@ backdef()
 	return labelno++;
 }
 
-gexpr(e1)
+void gexpr(e1)
 int e1;
-{int e2,e3;
+{long e2,e3;
 	if (chk) return;
 	e2 = cadr(e1);
 	switch (car(e1))
@@ -1864,7 +1913,7 @@ int i,l,lb;
 }
 function(e1)
 int e1;
-{int e2,e3,e4,e5,nargs;
+{long e2,e3,e4,e5; int nargs;
 NMTBL *n;
 	e2 = cadr(e1);
 	nargs = 0;
@@ -1894,7 +1943,7 @@ NMTBL *n;
 	}
 	if (nargs) printf("\tLEAS\t%d,S\n",2*nargs);
 }
-indirect(e1)
+void indirect(e1)
 int e1;
 {int e2,e3,e4;
 	e3 = cadr(e2 = cadr(e1));
@@ -1922,7 +1971,7 @@ int e1;
 	}
 }
 
-machinop(e1)
+void machinop(e1)
 int e1;
 {int e2,e3;
 	e2 = cadr(e1);
@@ -1940,7 +1989,7 @@ int e1;
 	}
 }
 
-rindirect(e1)
+void rindirect(e1)
 int e1;
 {char *op;
 int e2,e3,e4,byte,l;
@@ -2011,7 +2060,7 @@ int e2,e3,e4,byte,l;
 	indexx(op,0);
 	sextend(byte);
 }
-assign(e1)
+void assign(e1)
 int e1;
 {char *op;
 int e2,e3,e4,e5,l;
@@ -2077,7 +2126,7 @@ int e2,e3,e4,e5,l;
 	indexx(op,0);
 	return;
 }
-assop(e1)
+void assop(e1)
 int e1;
 {int e2,e3,byte,op;
 char *ldop,*stop;
@@ -2134,7 +2183,7 @@ int op;
 {	return (op == ADD || op == SUB ||
 		op == BAND || op == EOR || op == BOR);
 }
-oprt(op,e1)
+void oprt(op,e1)
 int op,e1;
 {int e2;
 	e2 = cadr(e1);
@@ -2150,7 +2199,7 @@ int op,e1;
 		return;
 	}
 }
-oprt1(op,index,n)
+void oprt1(op,index,n)
 int op,n;
 char *index;
 {	switch (op)
@@ -2165,18 +2214,18 @@ char *index;
 		return;
 	}
 }
-dualop(op,index,n)
+void dualop(op,index,n)
 int op;
 char *index;
 int n;
 {char *ops;
 	ops =  ((op == BAND) ? "AND" :
 		(op == EOR)  ? "EOR" :
-		(op == BOR)  ? "OR"  : (char *)DEBUG);
+		(op == BOR)  ? "OR"  : 0); if (!ops) DEBUG;
 	printf("\t%sA\t%d,%s\n\t%sB\t%d+1,%s\n",ops,n,index,ops,n,index);
 }
 
-oprtc(op,n)
+void oprtc(op,n)
 int op,n;
 {	switch (op)
 	{case ADD:
@@ -2196,10 +2245,10 @@ int n;
 {char *ops;
 	ops =  ((op == BAND) ? "AND" :
 		(op == EOR)  ? "EOR" :
-		(op == BOR)  ? "OR"  : (char *)DEBUG);
+		(op == BOR)  ? "OR"  : 0); if (!ops) DEBUG;
 	printf("\t%sA\t#%d\n\t%sB\t#%d\n",ops,(n >> 8) & 0xff,ops,n & 0xff);
 }
-tosop(op)
+void tosop(op)
 int op;
 {	switch (op)
 	{case ADD:
@@ -2221,7 +2270,7 @@ int op;
 {char *ops;
 	ops =  ((op == BAND) ? "AND" :
 		(op == EOR)  ? "EOR" :
-		(op == BOR)  ? "OR"  : (char *)DEBUG);
+		(op == BOR)  ? "OR"  : 0); if (!ops) DEBUG;
 	printf("\t%sA\t,S+\n\t%sB\t,S+\n",ops,ops);
 }
 pushd()
@@ -2274,7 +2323,7 @@ int n;
 {	printf("\tLDD\t#%d\n",n);
 }
 
-ldd(e)
+void ldd(e)
 int e;
 {	switch (car(e))
 	{case GVAR:
@@ -2300,7 +2349,7 @@ int n;
 {	printf("\tLDD\t%d,U\n",n);
 }
 
-std(e)
+void std(e)
 int e;
 {	switch (car(e))
 	{case GVAR:
@@ -2351,20 +2400,20 @@ char *op;
 int l;
 {	printf("\t%s\t,X%s\n",op,(l == 1 ? "+" : "++"));
 }
-leaxy(n)
+void leaxy(n)
 int n;
 {	printf("\tLEAX\t%d,Y\n",n);
 }
-leaxu(n)
+void leaxu(n)
 int n;
 {	printf("\tLEAX\t%d,U\n",n);
 }
-leaxpcr(n)
+void leaxpcr(n)
 NMTBL *n;
 {	printf("\tLEAX\t%s,PCR\n",n->nm);
 }
 
-ldx(e)
+void ldx(e)
 int e;
 {	switch (car(e))
 	{case GVAR: case RGVAR:
@@ -2392,7 +2441,7 @@ int n;
 {	printf("\tLDX\t#%d\n",n);
 }
 */
-stx(e)
+void stx(e)
 int e;
 {	switch (car(e))
 	{case GVAR:
@@ -2434,7 +2483,7 @@ int n;
 {	printf("\t%s\t%d,X\n",op,n);
 }
 
-index(op,e)
+void index(op,e)
 char *op;
 int e;
 {	switch (car(e))
@@ -2461,7 +2510,7 @@ int n;
 }
 
 
-indir(op,e)
+void indir(op,e)
 char *op;
 int e;
 {	switch (car(e))
@@ -2500,16 +2549,16 @@ int e1;
 }
 library(op)
 int op;
-{	printf("\tLBSR\t_0000%d\n",
-	       ((op == MUL || op == UMUL) ? 1 :
-		(op == DIV)	? 2 :
-		(op == UDIV)	? 3 :
-		(op == MOD)	? 4 :
-		(op == UMOD)	? 5 :
-		(op == LSHIFT)	? 6 :
-		(op == ULSHIFT) ? 7 :
-		(op == RSHIFT)	? 8 :
-		(op == URSHIFT) ? 9 : DEBUG));
+{	op = ((op == MUL || op == UMUL) ? 1 :
+			(op == DIV)	? 2 :
+			(op == UDIV)	? 3 :
+			(op == MOD)	? 4 :
+			(op == UMOD)	? 5 :
+			(op == LSHIFT)	? 6 :
+			(op == ULSHIFT) ? 7 :
+			(op == RSHIFT)	? 8 :
+			(op == URSHIFT) ? 9 : 0); if (!op) DEBUG;
+	printf("\tLBSR\t_0000%d\n",op);
 }
 cexpr(e)
 int e;
@@ -2678,14 +2727,14 @@ NMTBL *lsearch()
 	if (nptr->sc == EMPTY) copy(nptr->nm);
 	return nptr;
 }
-neqname(p)
+int neqname(p)
 char *p;
 {char *q;
 	q=name;
 	while(*p) if(*p++ != *q++) return 1;
 	return *q!=0;
 }
-copy(p)
+void copy(p)
 char *p;
 {char *q;
 	q=name;
@@ -2711,7 +2760,7 @@ skipspc()
 getch()
 {	if(*chptr) return ch= *chptr++;
 	if(mflag) {mflag=0;chptr=chptrsave;return ch=chsave;}
-	getline();
+	getln();
 	return getch();
 }
 char escape()
@@ -2758,7 +2807,7 @@ char name[LBUFSIZE];
 	name[i]=0;
 	return ( (filep+1)->fcb = fopen(name,"r") );
 }
-getline()
+getln()
 {int i;
 int c;
 	lineno++;
@@ -2783,7 +2832,7 @@ int c;
 			if (getsym() == IDENT)
 			{	if (nptr->sc == EMPTY)
 				{	nptr->sc = MACRO;
-					nptr->dsp = (int)cheapp;
+					nptr->dsp = (long)cheapp;
 					while ((*cheapp++ = c = *chptr++)
 							&& c != '\n');
 					*cheapp++ = '\0';
@@ -2809,10 +2858,10 @@ int c;
 		else if (macroeq("asm"))
 		{	if (asmf) error(MCERR);
 			asmf = 1;
-			getline();
+			getln();
 			while (asmf)
 			{	printf("%s",linebuf);
-				getline();
+				getln();
 			}
 		}
 		else if (macroeq("endasm"))
@@ -2820,7 +2869,7 @@ int c;
 			asmf = 0;
 		}
 		else if (macroeq(" "))
-			getline();
+			getln();
 		else error(MCERR);
 	}
 }
@@ -2833,32 +2882,32 @@ char *s;
 	return 1;
 }
 
-car(e)
+long car(e)
 int e;
 {	return heap[e];
 }
-cadr(e)
+long cadr(e)
 int e;
 {	return heap[e+1];
 }
-caddr(e)
+long caddr(e)
 int e;
 {	return heap[e+2];
 }
-cadddr(e)
+long cadddr(e)
 int e;
 {	return heap[e+3];
 }
-list2(e1,e2)
-int e1,e2;
+int list2(e1,e2)
+long e1,e2;
 {int e;
 	e=getfree(2);
 	heap[e]=e1;
 	heap[e+1]=e2;
 	return e;
 }
-list3(e1,e2,e3)
-int e1,e2,e3;
+int list3(e1,e2,e3)
+long e1,e2,e3;
 {int e;
 	e=getfree(3);
 	heap[e]=e1;
@@ -2866,8 +2915,8 @@ int e1,e2,e3;
 	heap[e+2]=e3;
 	return e;
 }
-list4(e1,e2,e3,e4)
-int e1,e2,e3,e4;
+int list4(e1,e2,e3,e4)
+long e1,e2,e3,e4;
 {int e;
 	e=getfree(4);
 	heap[e]=e1;
@@ -2876,7 +2925,7 @@ int e1,e2,e3,e4;
 	heap[e+3]=e4;
 	return e;
 }
-getfree(n)
+int getfree(n)
 int n;
 {int e;
 	switch (mode)
@@ -2891,8 +2940,9 @@ int n;
 	if(lfree<gfree) error(HPERR);
 	return e;
 }
-rplacad(e,n)
-int e,n;
+int rplacad(e, n)
+int e;
+long n;
 {	heap[e+1]=n;
 	return e;
 }
